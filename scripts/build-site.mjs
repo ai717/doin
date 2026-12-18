@@ -65,7 +65,7 @@ function resolveGameExecPath(source) {
 const enableAnalytics = process.env.ENABLE_ANALYTICS !== "false" && process.env.ENABLE_ANALYTICS !== "0";
 const gaMeasurementId = process.env.GA_MEASUREMENT_ID || "G-D67E3XTNSS";
 
-const enableAds = process.env.ENABLE_ADS === "true" || process.env.ENABLE_ADS === "1";
+const enableAds = process.env.ENABLE_ADS !== "false" && process.env.ENABLE_ADS !== "0";
 const adClientId = process.env.ADSENSE_CLIENT_ID || "";
 
 function buildGlobalSiteTags() {
@@ -90,6 +90,47 @@ function buildGlobalSiteTags() {
   }
 
   return tags.join("\n");
+}
+
+function buildAdsterraResponsiveBannerHtml(extraStyle = "") {
+  return `
+  <div class="doin-ad-banner" aria-label="Advertisement" style="display:flex;justify-content:center;align-items:center;${extraStyle}">
+    <script>
+      (function(){
+        var isDesktop = window.matchMedia && window.matchMedia('(min-width: 768px)').matches;
+        window.atOptions = isDesktop
+          ? { key: '674d944624296007d34999b74e5f70a8', format: 'iframe', height: 90, width: 728, params: {} }
+          : { key: '34264bbbd7b6b7e424970d3bcffb2fb2', format: 'iframe', height: 50, width: 320, params: {} };
+        var src = isDesktop
+          ? 'https://bauval.org/22/674d944624296007d34999b74e5f70a8'
+          : 'https://bauval.org/22/34264bbbd7b6b7e424970d3bcffb2fb2';
+        document.write('<scr' + 'ipt data-cfasync="false" src="' + src + '"></scr' + 'ipt>');
+      })();
+    </script>
+  </div>`;
+}
+
+function buildAdsterraHomeNativeHtml() {
+  return `
+  <div class="doin-ad-native" aria-label="Advertisement" style="width:min(100%,1280px);margin:0 auto 24px;padding:0 16px;">
+    <script async fetchpriority="high" data-cfasync="false" src="https://bauval.org/21/ccb6143ee3b61d411dc79791cf410621"></script>
+    <div id="container-ccb6143ee3b61d411dc79791cf410621"></div>
+  </div>`;
+}
+
+function buildAdsterraGameMobileStickyHtml() {
+  return `
+  <div class="doin-ad-mobile-sticky" aria-label="Advertisement" style="position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);z-index:9999;display:flex;justify-content:center;pointer-events:none;">
+    <div style="pointer-events:auto;width:320px;height:50px;">
+      <script>
+        (function(){
+          if (!window.matchMedia || !window.matchMedia('(max-width: 767.98px)').matches) return;
+          window.atOptions = { key: '34264bbbd7b6b7e424970d3bcffb2fb2', format: 'iframe', height: 50, width: 320, params: {} };
+          document.write('<scr' + 'ipt data-cfasync="false" src="https://bauval.org/22/34264bbbd7b6b7e424970d3bcffb2fb2"></scr' + 'ipt>');
+        })();
+      </script>
+    </div>
+  </div>`;
 }
 
 function preRenderGameGrid(directory) {
@@ -138,6 +179,44 @@ function injectGlobalSiteTags(directory) {
       writeFileSync(path, html);
     }
   }
+}
+
+function injectAdsterraUnits(directory) {
+  if (!enableAds) return;
+
+  const homeIndex = resolve(directory, "index.html");
+  if (existsSync(homeIndex)) {
+    let html = readFileSync(homeIndex, "utf8");
+    let changed = false;
+    if (html.includes("</header>") && !html.includes("doin-ad-banner")) {
+      html = html.replace("</header>", `</header>${buildAdsterraResponsiveBannerHtml("margin:0 auto 20px;")}`);
+      changed = true;
+    }
+    if (html.includes('<footer class="site-footer">') && !html.includes("doin-ad-native")) {
+      html = html.replace('<footer class="site-footer">', `${buildAdsterraHomeNativeHtml()}\n  <footer class="site-footer">`);
+      changed = true;
+    }
+    if (changed) writeFileSync(homeIndex, html, "utf8");
+  }
+
+  function injectSubgames(dir) {
+    for (const entry of readdirSync(dir)) {
+      const path = resolve(dir, entry);
+      if (statSync(path).isDirectory()) {
+        injectSubgames(path);
+        continue;
+      }
+      if (!entry.endsWith(".html")) continue;
+      if (path === homeIndex) continue;
+      let html = readFileSync(path, "utf8");
+      if (html.includes("</body>") && !html.includes("doin-ad-mobile-sticky")) {
+        html = html.replace("</body>", `${buildAdsterraGameMobileStickyHtml()}\n</body>`);
+        writeFileSync(path, html, "utf8");
+      }
+    }
+  }
+
+  injectSubgames(directory);
 }
 
 function rewriteBuildVersion(directory) {
@@ -202,6 +281,7 @@ if (spaFallback) cpSync(spaFallback, resolve(output, "404.html"));
 
 injectGlobalSiteTags(output);
 preRenderGameGrid(output);
+injectAdsterraUnits(output);
 rewriteBuildVersion(output);
 
 execFileSync("node", [resolve(root, "scripts/gen-sitemap.mjs"), resolve(output, "sitemap.xml")], { stdio: "inherit" });
