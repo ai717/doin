@@ -273,6 +273,18 @@ for (const game of games) {
     const index = resolve(destination, "index.html");
     if (spaFallback) throw new Error("Only one history-mode SPA fallback is supported by GitHub Pages");
     cpSync(index, resolve(destination, "404.html"));
+    const routesDir = resolve(source, "src", "routes");
+    const routes = Array.isArray(game.spaRoutes)
+      ? game.spaRoutes
+      : existsSync(routesDir)
+        ? readdirSync(routesDir)
+            .filter((f) => f.endsWith(".tsx") && f !== "__root.tsx" && f !== "index.tsx")
+            .map((f) => f.slice(0, -4))
+        : [];
+    for (const route of routes) {
+      const cleanRoute = route.replace(/^\/+|\/+$/g, "");
+      if (cleanRoute) cpSync(index, resolve(destination, `${cleanRoute}.html`));
+    }
     spaFallback = index;
   }
 }
